@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Rate your Callas experience</title>
+<style>
+  :root { --bg:#f5f5f7; --card:#fff; --text:#1c1c1e; --text2:#6e6e73; --accent:#c78a2b; --border:#e5e5ea; --green:#34c759; --red:#ff3b30; --star:#ffb800; --star-off:#d1d1d6; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; padding:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; font-size:16px; line-height:1.4; }
+  .wrap{ max-width:560px; margin:0 auto; padding:16px; }
+  .brand{ text-align:center; padding:14px 0 4px; }
+  .brand .logo{ font-size:26px; font-weight:800; letter-spacing:1px; color:var(--accent); }
+  .brand .sub{ font-size:13px; color:var(--text2); margin-top:2px; }
+  .card{ background:var(--card); border-radius:14px; padding:18px; margin-top:14px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  h1{ font-size:18px; margin:0 0 6px; }
+  .hint{ font-size:13px; color:var(--text2); margin:0 0 14px; }
+  label{ display:block; font-size:13px; font-weight:600; margin:12px 0 6px; }
+  input, select, textarea{ width:100%; padding:12px 14px; border:1px solid var(--border); border-radius:10px; font-size:16px; background:#fff; color:var(--text); font-family:inherit; }
+  textarea{ min-height:80px; resize:vertical; }
+  input:focus, select:focus, textarea:focus{ outline:none; border-color:var(--accent); }
+  .stars{ display:flex; gap:8px; margin:4px 0 4px; }
+  .star{ font-size:38px; color:var(--star-off); cursor:pointer; user-select:none; line-height:1; transition:transform .1s; padding:2px; }
+  .star.on{ color:var(--star); }
+  .star:active{ transform:scale(1.2); }
+  .rating-block{ padding:10px 0; border-bottom:1px solid var(--border); }
+  .rating-block:last-of-type{ border-bottom:none; }
+  .yn{ flex:1; padding:12px 8px; border:1px solid var(--border); border-radius:10px; background:#fff; color:var(--text); font-size:14px; font-weight:600; cursor:pointer; font-family:inherit; }
+  .yn.on{ background:#dff5e5; border-color:var(--green); color:#0a6b28; }
+  .yn.on-red{ background:#ffe5e5; border-color:var(--red); color:#8b1e1e; }
+  .rating-label{ font-size:15px; font-weight:600; }
+  .rating-sub{ font-size:12px; color:var(--text2); margin-bottom:6px; }
+  button.submit{ width:100%; padding:16px; background:var(--accent); color:#fff; font-size:17px; font-weight:700; border:none; border-radius:12px; margin-top:16px; cursor:pointer; }
+  button.submit:disabled{ opacity:.4; cursor:not-allowed; }
+  .msg{ padding:12px 14px; border-radius:10px; margin:14px 0; font-size:14px; }
+  .msg.ok{ background:#dff5e5; color:#0a6b28; }
+  .msg.err{ background:#ffe5e5; color:#8b1e1e; }
+  .foot{ text-align:center; font-size:11px; color:var(--text2); padding:16px 0 30px; }
+  .verified{ font-size:12px; color:var(--green); margin-top:4px; }
+  .verified.no{ color:var(--red); }
+  .thankyou{ text-align:center; padding:20px 0; }
+  .thankyou .big{ font-size:56px; margin-bottom:8px; }
+  .thankyou h2{ margin:8px 0 6px; }
+  .thankyou p{ color:var(--text2); font-size:14px; margin:0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <div class="logo">CALLAS</div>
+    <div class="sub">Ready-to-assemble furniture</div>
+  </div>
+
+  <div id="root"></div>
+
+  <div class="foot">
+    Callas · Mittal Distributors India, Delhi · callas.in
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+/* ============================================================
+   CONFIG — same Supabase URL + anon publishable key used by BeamCut
+   ============================================================ */
+const SUPABASE_URL = 'https://cuurghbokgbjiivsmvro.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_xRWawwCa92ItbPXL2DrWlw_qDo2aciW';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+/* ============================================================
+   Simple device fingerprint (for the rate-limit unique index)
+   ============================================================ */
+function deviceHash(){
+  let h = localStorage.getItem('callas_dh');
+  if(h) return h;
+  const s = navigator.userAgent + '|' + screen.width + 'x' + screen.height + '|' + (new Date().getTimezoneOffset()) + '|' + Math.random().toString(36).slice(2);
+  // small hash
+  let x = 0; for(let i=0;i<s.length;i++){ x = ((x<<5) - x + s.charCodeAt(i)) | 0; }
+  h = 'd' + Math.abs(x).toString(36) + Date.now().toString(36);
+  localStorage.setItem('callas_dh', h);
+  return h;
+}
+
+/* ============================================================
+   Local state
+   ============================================================ */
+const state = {
+  packerCode: '',
+  packerName: '',       // filled after successful lookup
+  packerVerified: null, // null | true | false
+  product: '',
+  ratings: { cleaning:0, packing:0, product:0 },
+  missingPart: null,      // null | true | false
+  comment: '',
+  customerName: '',
+  customerPhone: '',
+  submitting: false,
+  done: false,
+  error: ''
+};
+
+const PRODUCTS = [
+  'ST-9','ST-40','ST-11','ST-14','ST-17','ST-19','ST-25','ST-26','ST-28','ST-30',
+  'ST-33','ST-36','ST-41','ST-42','ST-45','ST-46','ST-47','ST-48','ST-50','Other'
+];
+
+
+
+let PACKERS_LIST = [];
+async function loadPackers(){
+  try{
+    const { data, error } = await sb.from('packers').select('code,name,active').eq('active', true).order('code');
+    if(error) throw error;
+    PACKERS_LIST = data || [];
+  } catch(e){ PACKERS_LIST = []; }
+  render();
+}
+function onPackerSelect(v){
+  state.packerCode = v;
+  const p = PACKERS_LIST.find(x=>x.code===v);
+  state.packerName = p ? (p.name||'') : '';
+  state.packerVerified = !!p;
+  render();
+}
+
+function setStar(kind, n){
+  state.ratings[kind] = n;
+  render();
+}
+
+async function submitRating(){
+  state.error = '';
+  if(!state.packerCode){ state.error = 'Please enter the packer code from the sticker inside your box.'; render(); return; }
+  if(state.packerVerified === false){ state.error = 'That packer code doesn\'t match our records. Please double-check the sticker.'; render(); return; }
+  if(!state.product){ state.error = 'Please pick the product you received.'; render(); return; }
+  if(!state.ratings.cleaning || !state.ratings.packing || !state.ratings.product){ state.error = 'Please give all three star ratings.'; render(); return; }
+  if(state.missingPart === null){ state.error = 'Please answer whether any part was missing.'; render(); return; }
+
+  state.submitting = true; render();
+  try {
+    const { error } = await sb.from('customer_ratings').insert({
+      packer_code:    state.packerCode,
+      product_code:   state.product,
+      rating_cleaning:state.ratings.cleaning,
+      rating_packing: state.ratings.packing,
+      rating_product: state.ratings.product,
+      missing_part:   !!state.missingPart,
+      comment:        state.comment || null,
+      customer_name:  state.customerName || null,
+      customer_phone: state.customerPhone || null,
+      submitter_hash: deviceHash(),
+      status:         'pending'
+    });
+    if(error){
+      // unique index violation = already submitted today
+      if(error.code === '23505') { state.error = 'You have already submitted a rating for this packer today. Thank you!'; }
+      else { state.error = 'Could not submit: ' + (error.message || 'unknown error') + '. Please try again.'; }
+      state.submitting = false; render(); return;
+    }
+    state.done = true; state.submitting = false; render();
+  } catch(e){
+    state.error = 'Network error. Please check your connection and try again.';
+    state.submitting = false; render();
+  }
+}
+
+function starsHtml(kind, current){
+  let h = '<div class="stars">';
+  for(let i=1;i<=5;i++){
+    h += `<span class="star${i<=current?' on':''}" onclick="setStar('${kind}',${i})">★</span>`;
+  }
+  h += '</div>';
+  return h;
+}
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function render(){
+  const root = document.getElementById('root');
+  if(state.done){
+    root.innerHTML = `
+      <div class="card">
+        <div class="thankyou">
+          <div class="big">🙏</div>
+          <h2>Thank you!</h2>
+          <p>Your feedback has been received. It helps our packing team, and we personally review every rating.</p>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const packerOpts = PACKERS_LIST.map(p=>`<option value="${esc(p.code)}" ${state.packerCode===p.code?'selected':''}>${esc(p.code)}${p.name?' — '+esc(p.name):''}</option>`).join('');
+  const productOpts = PRODUCTS.map(p=>`<option value="${esc(p)}" ${state.product===p?'selected':''}>${esc(p)}</option>`).join('');
+
+  root.innerHTML = `
+    <div class="card">
+      <h1>Rate your Callas experience</h1>
+      <p class="hint">Your feedback helps us improve — and helps the packing team earn a bonus for quality work. Takes 30 seconds.</p>
+
+      <label>Packer code <span style="color:var(--text2);font-weight:400;font-size:12px">(from sticker inside your box)</span></label>
+      <select onchange="onPackerSelect(this.value)">
+        <option value="">${PACKERS_LIST.length?'— pick the packer code —':'Loading packer list…'}</option>
+        ${packerOpts}
+      </select>
+
+      <label>Product you received</label>
+      <select onchange="state.product=this.value;render()">
+        <option value="">— pick your product —</option>
+        ${productOpts}
+      </select>
+
+      <label style="margin-top:20px">Your ratings</label>
+
+      <div class="rating-block">
+        <div class="rating-label">Cleaning quality</div>
+        <div class="rating-sub">Was the product clean, dust-free, ready to use?</div>
+        ${starsHtml('cleaning', state.ratings.cleaning)}
+      </div>
+
+      <div class="rating-block">
+        <div class="rating-label">Packing quality</div>
+        <div class="rating-sub">Was the box neat, well-protected during transit?</div>
+        ${starsHtml('packing', state.ratings.packing)}
+      </div>
+
+      <div class="rating-block">
+        <div class="rating-label">Product quality</div>
+        <div class="rating-sub">Finish, assembly ease, matches expectations?</div>
+        ${starsHtml('product', state.ratings.product)}
+      </div>
+
+      <div class="rating-block">
+        <div class="rating-label">Any missing part?</div>
+        <div class="rating-sub">Did the package contain everything listed in the manual?</div>
+        <div style="display:flex;gap:10px;margin-top:8px">
+          <button type="button" class="yn ${state.missingPart===false?'on':''}" onclick="state.missingPart=false;render()">No, all parts present</button>
+          <button type="button" class="yn ${state.missingPart===true?'on-red':''}" onclick="state.missingPart=true;render()">Yes, something missing</button>
+        </div>
+      </div>
+
+      <label>Comments (optional)</label>
+      <textarea oninput="state.comment=this.value" placeholder="Anything you'd like us to know...">${esc(state.comment)}</textarea>
+
+      <label>Your name (optional)</label>
+      <input value="${esc(state.customerName)}" oninput="state.customerName=this.value" placeholder="Name">
+
+      <label>Phone (optional)</label>
+      <input type="tel" value="${esc(state.customerPhone)}" oninput="state.customerPhone=this.value" placeholder="For follow-up on quality issues">
+
+      ${state.error?`<div class="msg err">${esc(state.error)}</div>`:''}
+
+      <button class="submit" onclick="submitRating()" ${state.submitting?'disabled':''}>${state.submitting?'Submitting...':'Submit rating'}</button>
+    </div>`;
+}
+
+// initial: load packer list, then render
+loadPackers();
+</script>
+</body>
+</html>
